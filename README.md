@@ -1,4 +1,4 @@
-# ConvertPicture
+# ConvertPicture v1.3
 
 将 QQ 图片、动图或带图片链接的表情包作为文件发回，方便保存。插件不转码，按文件头识别 GIF、PNG、WebP、JPEG 和 BMP。动画和透明度取决于 QQ 提供的图片原件。
 
@@ -6,7 +6,7 @@
 
 ## 使用
 
-适配 AstrBot 的 aiocqhttp（OneBot v11）与 OneBot 协议端（NapCat、SnowLuma），消息上报格式选数组。下表以默认指令前缀为例。
+使用 AstrBot 的 aiocqhttp（OneBot v11）适配器，消息上报格式选数组。插件根据返回字段处理图片，无需选择 NapCat 或 SnowLuma。其他协议端需支持 `get_msg`、`get_image` 和文件消息。下表以默认指令前缀为例。
 
 | 指令 | 用法 |
 | --- | --- |
@@ -26,12 +26,11 @@
 
 ## 更新日志
 
-### 未发布
+### v1.3
 
-- 兼容 SnowLuma 将 QQ 下载地址放在消息段或 get_image 返回值的 file 字段中的情况。识别 multimedia.nt.qq.com.cn 并保留签名参数，避免将网址拼进本地路径。此项已用模拟响应测试，仍需真实协议端验证。
-
+- 兼容 SnowLuma 将 QQ 下载地址放在消息段或 get_image 返回值的 file 字段中的情况。识别 multimedia.nt.qq.com.cn 并保留签名参数，避免将网址拼进本地路径。
 - 按 AstrBot 4.30.5 的事件处理逻辑，仅跳过本插件指令的默认 LLM 请求，不终止其他插件的事件传播（#2、#3、#4）。
-- 统一群聊、私聊和引用图片的发送逻辑，保留文件名与原格式；分离部署时优先使用 QQ 图片链接（#1、#5、#6）。
+- 统一群聊、私聊和引用图片的发送逻辑，按文件头生成与原格式匹配的文件名；分离部署时优先使用 QQ 图片链接（#1、#5、#6）。
 - 补读适配器跳过的 mface 段，增加超时、下载限制和错误提示；黑名单兼容数字群号，写入失败时保留原文件。
 
 ### 历史功能
@@ -47,4 +46,4 @@
 
     python -m unittest discover -s tests -v
 
-测试使用 AstrBot 的实际 ProcessStage 判断是否进入默认 LLM 流程；模型、QQ 网络请求和 OneBot API 使用模拟对象，不会发送真实消息。
+18 项测试覆盖指令分流、图片格式、黑名单、协议字段和异常处理。NapCat 与 SnowLuma 的真实收发仍需实机验证。测试使用 AstrBot 的实际 ProcessStage 判断是否进入默认 LLM 流程；模型、QQ 网络请求和 OneBot API 使用模拟对象，不会发送真实消息。

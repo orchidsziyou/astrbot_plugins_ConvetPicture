@@ -267,8 +267,8 @@ def _change_block(event, add):
 @register(
     "ConvertPicture",
     "orchidsziyou",
-    "提取 QQ 图片和表情包为原格式文件，支持修改图片外显",
-    "1.1",
+    "通过 OneBot v11 提取 QQ 图片和表情包，保留原格式，支持修改图片外显",
+    "1.3",
 )
 class MyPlugin(Star):
     def __init__(self, context: Context):
