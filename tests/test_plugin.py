@@ -249,3 +249,58 @@ class PluginTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.api.await_args.kwargs["message"][0]["data"]["name"], "图片.gif"
         )
+
+    async def test_snowluma_get_image_returns_url_in_file(self):
+        url = "https://multimedia.nt.qq.com.cn/download?appid=1&rkey=a%2Fb%2B"
+        self.api.side_effect = [
+            {"message": [{"type": "image", "data": {"file": "opaque-id"}}]},
+            {"file": url},
+            {},
+        ]
+        with (
+            patch(
+                "main._download", return_value=("base64://R0lGODlh", ".gif")
+            ) as download,
+            patch("main._local_image") as local,
+        ):
+            self.assertEqual(await self.convert(), [])
+            local.assert_not_called()
+            download.assert_awaited_once_with(main.URL(url, encoded=True))
+        self.api.assert_any_await("get_image", file_id="opaque-id")
+        self.api.assert_awaited_with(
+            "send_group_msg",
+            group_id="123",
+            message=[
+                {
+                    "type": "file",
+                    "data": {"file": "base64://R0lGODlh", "name": "图片.gif"},
+                }
+            ],
+        )
+
+    async def test_snowluma_direct_file_link(self):
+        url = "https://multimedia.nt.qq.com.cn/download?key=%2B"
+        self.event.get_messages.return_value = [Image(file=url)]
+        with patch(
+            "main._download", return_value=("base64://abcd", ".png")
+        ) as download:
+            self.assertEqual(await self.convert(), [])
+            download.assert_awaited_once_with(main.URL(url, encoded=True))
+        self.api.assert_awaited_once()
+        self.assertEqual(self.api.await_args.args, ("send_group_msg",))
+
+    async def test_expired_link_never_used_as_id(self):
+        url = "https://multimedia.nt.qq.com.cn/download?key=expired"
+        self.event.get_messages.return_value = [Image(file=url, url=url)]
+        with patch("main._download", side_effect=main.DownloadError) as download:
+            self.assertIn("失效", (await self.convert())[0])
+            download.assert_awaited_once()
+        self.api.assert_not_awaited()
+
+    async def test_untrusted_file_link(self):
+        url = "https://multimedia.nt.qq.com.cn.invalid/download"
+        self.event.get_messages.return_value = [Image(file=url)]
+        with patch("main._download") as download:
+            self.assertIn("缺少", (await self.convert())[0])
+            download.assert_not_awaited()
+        self.api.assert_not_awaited()

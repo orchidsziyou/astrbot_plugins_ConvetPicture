@@ -41,7 +41,7 @@ def _extension(header: bytes) -> str:
 
 def _local_image(path: Path) -> tuple[str, str]:
     if not path.is_absolute() or not path.is_file():
-        raise OSError("NapCat file not mounted")
+        raise OSError("OneBot file not mounted")
     with path.open("rb") as image:
         suffix = _extension(image.read(12))
     return path.as_uri(), suffix
@@ -55,7 +55,10 @@ def _cdn_url(raw: str) -> URL | None:
             url.scheme in ("http", "https")
             and url.user is None
             and url.is_default_port()
-            and host.endswith((".qq.com", ".qpic.cn", ".gtimg.cn"))
+            and (
+                host == "multimedia.nt.qq.com.cn"
+                or host.endswith((".qq.com", ".qpic.cn", ".gtimg.cn"))
+            )
         ):
             return url
     except ValueError:
@@ -86,17 +89,17 @@ async def _action(event, action, **params):
         getattr(getattr(event, "bot", None), "api", None), "call_action", None
     )
     if not callable(call):
-        raise ConversionError("请在已连接 NapCat 的 OneBot v11 会话中使用。")
+        raise ConversionError("请在已连接 OneBot v11 的 QQ 会话中使用。")
     try:
         return await asyncio.wait_for(call(action, **params), timeout=TIMEOUT)
     except asyncio.TimeoutError:
         raise ConversionError(
-            f"NapCat {action} 超时，请检查连接和消息发送状态。"
+            f"OneBot {action} 超时，请检查连接和消息发送状态。"
         ) from None
     except (OneBotError, OSError, RuntimeError) as exc:
         logger.warning(f"ConvertPicture: {action} 失败 ({type(exc).__name__})")
         raise ConversionError(
-            f"NapCat {action} 失败，请检查协议端连接、权限和原消息。"
+            f"OneBot {action} 失败，请检查协议端连接、权限和原消息。"
         ) from None
 
 
@@ -145,40 +148,61 @@ async def _images(event, *, reply_only=False):
     raise ConversionError("请回复图片发送 /转换，或随指令附上一张图片。")
 
 
-async def _resolve(event, data):
-    # 协议端路径可能只存在于另一台主机。优先读取 QQ 原始字节，不共享临时文件。
-    url = _cdn_url(str(data.get("url") or ""))
-    file_id = data.get("file_id") or data.get("file")
-    if url:
-        try:
-            return await _download(url)
-        except (DownloadError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            if not file_id or "/club/item/" in url.path:
-                raise ConversionError(
-                    "QQ 图片链接失效、下载失败或超时，请检查网络并重新发送。"
-                ) from exc
-    if not file_id:
-        raise ConversionError("消息缺少图片 ID 或可用的 QQ 链接，请重新发送原图。")
-    info = await _action(event, "get_image", file_id=file_id)
-    if not isinstance(info, dict):
-        raise ConversionError("NapCat 未返回图片信息，请重新发送原图。")
-    path = info.get("file")
-    if isinstance(path, str) and path:
-        try:
-            return await asyncio.to_thread(_local_image, Path(path))
-        except (OSError, ValueError):
-            pass
-    remote = _cdn_url(str(info.get("url") or ""))
-    if remote and remote != url:
-        try:
-            return await _download(remote)
-        except (DownloadError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            raise ConversionError(
-                "QQ 图片链接失效、下载失败或超时，请检查网络并重新发送。"
-            ) from exc
-    raise ConversionError(
-        "读不到 NapCat 图片，请检查共享目录映射或重新发送带 QQ 链接的图片。"
+def _is_link(value):
+    return isinstance(value, str) and (
+        "://" in value or value.strip().lower().startswith(("http:", "https:"))
     )
+
+
+async def _resolve(event, data):
+    # SnowLuma 的消息段和 get_image 响应都可能把完整 CDN 链接放在 file。
+    # 先按字段内容分流，避免把带签名的 URL 传给 get_image 或 Path。
+    tried = set()
+
+    async def download_from(fields):
+        for key in ("url", "file", "file_id"):
+            url = _cdn_url(str(fields.get(key) or ""))
+            if not url or url in tried:
+                continue
+            tried.add(url)
+            try:
+                return await _download(url)
+            except (DownloadError, aiohttp.ClientError, asyncio.TimeoutError):
+                continue
+        return None
+
+    image = await download_from(data)
+    if image:
+        return image
+
+    file_id = next(
+        (
+            value
+            for value in (data.get("file_id"), data.get("file"))
+            if isinstance(value, (str, int)) and value and not _is_link(value)
+        ),
+        None,
+    )
+    if file_id and not any("/club/item/" in url.path for url in tried):
+        info = await _action(event, "get_image", file_id=file_id)
+        if not isinstance(info, dict):
+            raise ConversionError("OneBot 未返回图片信息，请重新发送原图。")
+        path = info.get("file")
+        if isinstance(path, str) and path and not _is_link(path):
+            try:
+                return await asyncio.to_thread(_local_image, Path(path))
+            except (OSError, ValueError):
+                pass
+        image = await download_from(info)
+        if image:
+            return image
+        if not tried:
+            raise ConversionError(
+                "读不到 OneBot 图片，请检查共享目录映射或重新发送带 QQ 链接的图片。"
+            )
+    if tried:
+        raise ConversionError("QQ 图片链接失效、下载失败或超时，请检查网络并重新发送。")
+    raise ConversionError("消息缺少图片 ID 或可用的 QQ 链接，请重新发送原图。")
 
 
 async def _send(event, kind, data):
