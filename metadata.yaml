@@ -1,6 +1,6 @@
 name: ConvertPicture
 desc: 通过 OneBot v11 提取 QQ 图片和表情包，保留原格式，支持修改图片外显
 help: 回复图片发送 /转换 或 /rename 外显文字；管理员可用 /convert addblock 和 /convert delblock 管理群黑名单。
-version: v1.3
+version: 1.3.0
 author: orchidsziyou
 repo: https://github.com/orchidsziyou/astrbot_plugins_ConvetPicture
