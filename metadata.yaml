@@ -1,6 +1,6 @@
-name: ConvertPicture # 这是你的插件的唯一识别名。
-desc: 把qq里面的不能保存的表情转化成可以保存的图片。 # 插件简短描述
-help: None。 # 插件的帮助信息
-version: v1.1 # 插件版本号。格式：v1.1.1 或者 v1.1
-author: orchidsziyou # 作者
-repo: https://github.com/orchidsziyou/astrbot_plugins_ConvetPicture # 插件的仓库地址
+name: ConvertPicture
+desc: 通过 OneBot v11 提取 QQ 图片和表情包，保留原格式，支持修改图片外显
+help: 回复图片发送 /转换 或 /rename 外显文字；管理员可用 /convert addblock 和 /convert delblock 管理群黑名单。
+version: v1.3
+author: orchidsziyou
+repo: https://github.com/orchidsziyou/astrbot_plugins_ConvetPicture

@@ -1,102 +1,49 @@
-# ConvertPicture 插件
+# ConvertPicture v1.3
 
-## 介绍
+将 QQ 图片、动图或带图片链接的表情包作为文件发回，方便保存。插件不转码，按文件头识别 GIF、PNG、WebP、JPEG 和 BMP。动画和透明度取决于 QQ 提供的图片原件。
 
-由于QQ现在没办法直接保存别人发的gif或者表情，用其他方法也麻烦,本插件就是为了解决这个问题的。    
-新增功能： 可以修改图片在聊天外面显示的内容（把[动画表情]修改为别的）。    
-
-![图片1](picture01.jpg)
-
-## 依赖
-本插件使用了aiochttp的API，**仅在Napcat下测试过**，其他环境可能无法正常运行。  
-**建议使用了Napcat的用户安装使用本插件**
-
-## 原理
-本插件使用了aiochttp的API，通过API将图片转换为其他格式。
-实现方法为：  
-1.从本地文件里面读取图片，获取接收到的图片的路径  
-2.以 *文件* 的格式发送图片  
-之后图片即可保存  
+![使用示例](picture01.jpg)
 
 ## 使用
 
-1.转换图片功能：  
-回复某图片，发送 */转换* 即可。之后bot会发送转换后的文件。    
-如果图片是静态图片，发送后的图片直接保存即可。     
-如果图片是gif，插件会保留 GIF 格式并以 `图片.gif` 文件发送，保存后可保留动画，想要查看动图需要点击`查看原图`图片才会动起来。  
+使用 AstrBot 的 aiocqhttp（OneBot v11）适配器，消息上报格式选数组。插件根据返回字段处理图片，无需选择 NapCat 或 SnowLuma。其他协议端需支持 `get_msg`、`get_image` 和文件消息。下表以默认指令前缀为例。
 
-2.修改图片显示内容：  
-回复某图片，发送 */rename [修改的名字]* 即可    
-eg： */rename [xb]*  
+| 指令 | 用法 |
+| --- | --- |
+| `/转换` | 回复图片或随指令附图，提取第一张图片。群聊会生成群文件，建议优先私聊。 |
+| `/rename 开心` | 回复图片，重新发送并将外显设为「[开心]」。也接受带方括号的文字。订阅表情不支持修改外显。 |
+| `/convert addblock` | AstrBot 管理员在当前群禁用转换，不影响私聊和修改外显。 |
+| `/convert delblock` | AstrBot 管理员恢复当前群的转换功能。 |
 
-3.添加群聊黑名单，在指定群聊里面不能使用转换功能（污染了群文件）  
- -添加黑名单功能：在需要关闭功能的群聊里面发送 /convert addblock 即可自动添加到blocklist当中。  
- -取消黑名单功能：在需要取消黑名单的群聊里面发送 /convert delblock 即可自动取消blocklist当中的群聊。
+黑名单沿用 data/plugins/astrbot_plugins_ConvetPicture/blocklist.json。文件损坏时先备份，再检查 group_id 是否为数组，例如 {"group_id":["123456"]}。
 
-### 注意：
-由于本插件的原理是把图片以文件的形式发送，因此尽量私聊使用，否则会产生很多的群文件，导致群里面有用的群文件被淹没。  
+## 部署与排查
+
+- **Docker 与宿主机分开部署**：优先从 QQ 图片链接下载，通过 OneBot 的 base64:// 文件段发送，无需共享临时文件。协议端需支持此文件段，并允许相应大小的消息。下载上限为 20 MiB，单次下载或 API 调用超时为 20 秒。
+- **读不到图片**：普通图片链接不可用时尝试 get_image。若仅返回本地路径，需确保两端能通过同一绝对路径读取缓存，或重新发送带有效链接的图片。
+- **QQ 内置表情**：只有表情编号、没有图片资源的 face 段无法提取。订阅表情请使用带有效图片链接的消息。GIF 预览静止时可下载后打开原文件。
+- **文件未送达**：检查 OneBot 连接、文件段支持和群文件权限。超时后先确认聊天记录，插件不会自动重发。
 
 ## 更新日志
--2025/5/11:
-修复了较新版本的astrbot无法正常使用的问题，推测原因是以下代码导致的：
-```pycon
-chain = [
-    File(file=file_url, name=filename) 
-    ] 
-yield event.chain_result(chain)
-```
-修改为了直接调用NapCat的Api来发送文件，具体代码如下：
-```pycon
-  from astrbot.core.platform.sources.aiocqhttp.aiocqhttp_message_event import AiocqhttpMessageEvent
-  assert isinstance(event, AiocqhttpMessageEvent)
-  if event.get_message_type() == MessageType.FRIEND_MESSAGE:
-      user_id = event.get_sender_id()
-      client = event.bot
-      payloads2 = {
-          "user_id": user_id,
-          "message": [
-              {
-                  "type": "file",
-                  "data": {
-                      "file": file_url,
-                      "name": filename
-                  }
-              }
-          ]
-      }
-      await client.api.call_action('send_private_msg', **payloads2)  # 调用 协议端  API
-  if event.get_message_type() == MessageType.GROUP_MESSAGE:
-      group_id = event.get_group_id()
-      client = event.bot
-      payloads2 = {
-          "group_id": group_id,
-          "message": [
-              {
-                  "type": "file",
-                  "data": {
-                      "file": file_url,
-                      "name": filename
-                  }
-              }
-          ]
-      }
-      await client.api.call_action('send_group_msg', **payloads2) 
-```
-现在应该可以正常使用了。
 
-在astrbot的v3.5.9版本中，astrbot团队修复了以下问题：
-```angular2html
-修复: 单独发送文件时被认为是空消息导致文件无法发送的问题 @Soulter
-```
-现在旧版的代码在新版astrbot中应该也能正常运行了。  
+### v1.3
 
+- 兼容 SnowLuma 将 QQ 下载地址放在消息段或 get_image 返回值的 file 字段中的情况。识别 multimedia.nt.qq.com.cn 并保留签名参数，避免将网址拼进本地路径。
+- 按 AstrBot 4.30.5 的事件处理逻辑，仅跳过本插件指令的默认 LLM 请求，不终止其他插件的事件传播（#2、#3、#4）。
+- 统一群聊、私聊和引用图片的发送逻辑，按文件头生成与原格式匹配的文件名；分离部署时优先使用 QQ 图片链接（#1、#5、#6）。
+- 补读适配器跳过的 mface 段，增加超时、下载限制和错误提示；黑名单兼容数字群号，写入失败时保留原文件。
 
-2025/6/3:
-新增：可以转换qq官方表情包（就是需要订阅下载使用的那些），使用aiohttp下载到本地之后以图片发出
+### 历史功能
 
-2025/9/25：
-新增黑名单功能：在指定群聊里面不能使用转换功能（可能会污染了群文件，影响群内其他功能）  
+- 2026-01-31：支持修改图片外显。
+- 2025-09-25：新增群聊黑名单。
+- 2025-06-03：支持下载 QQ 订阅表情。
+- 2025-05-11：使用 NapCat API 发送文件。
 
-2026/1/31:
-新增修改图片显示内容功能,具体使用方法看使用文档。  
+## 本地测试
 
+安装 AstrBot 4.30.5 及其依赖，将 ASTRBOT_ROOT 指向独立临时目录，在仓库根目录运行：
+
+    python -m unittest discover -s tests -v
+
+18 项测试覆盖指令分流、图片格式、黑名单、协议字段和异常处理。NapCat 与 SnowLuma 的真实收发仍需实机验证。测试使用 AstrBot 的实际 ProcessStage 判断是否进入默认 LLM 流程；模型、QQ 网络请求和 OneBot API 使用模拟对象，不会发送真实消息。
